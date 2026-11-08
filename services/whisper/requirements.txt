@@ -1,0 +1,8 @@
+# Whisper 서버 (호스트 네이티브, Apple Silicon 전용)
+mlx-whisper==0.4.3
+fastapi==0.162.2
+uvicorn==0.54.0
+python-multipart==0.0.33
+imageio-ffmpeg==0.8.1   # 시스템 ffmpeg가 없을 때 쓰는 번들 바이너리
+numpy==2.5.4
+huggingface-hub==2.4.0

@@ -1,0 +1,37 @@
+# svc-ai-gateway 인프라: Redis(캐시·rate limit 카운터), Postgres(가상 키·SpendLogs·오디오 사용량)
+# 게이트웨이와 Whisper는 호스트에서 네이티브로 실행한다 (Whisper는 Metal 필요). make up이 함께 띄운다.
+# 포트와 비밀번호는 scripts/configure.py가 만든 .env에서 읽는다. 호스트 포트는 127.0.0.1에만 연다.
+name: svc-ai-gateway
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gateway}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup first}
+      POSTGRES_DB: ${POSTGRES_DB:-gateway}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  redis-data:
+  postgres-data:

@@ -1,0 +1,117 @@
+# svc-ai-gateway 게이트웨이 설정 템플릿 (LiteLLM proxy 1.83.9)
+#
+# 이 파일은 직접 실행하지 않는다. scripts/configure.py가 활성 provider만 남겨
+# services/gateway/config.yaml(생성물, gitignore)로 렌더링한다.
+#   - x-providers / x-aliases 는 configure.py 전용 키이며 생성물에서 제거된다.
+#   - 각 배포의 model_info.provider 는 x-providers 의 키를 가리킨다.
+#   - 비밀값은 여기에도 생성물에도 넣지 않는다. 모두 os.environ/… 로 참조한다.
+
+# provider 정의: 활성 여부는 configure.py가 .env의 ENABLED_PROVIDERS로 정한다.
+x-providers:
+  anthropic: {env: ANTHROPIC_API_KEY}
+  openai:    {env: OPENAI_API_KEY}
+  gemini:    {env: GEMINI_API_KEY}
+  nvidia:    {env: NVIDIA_API_KEY}
+  local:     {env: OLLAMA_API_BASE}     # Ollama (이 저장소가 관리하지 않음)
+  whisper:   {env: WHISPER_API_BASE, required: true}   # 이 저장소의 services/whisper
+
+# 별칭: [1차 대상, 폴백...]. 비활성 provider의 대상은 빠지고,
+# 1차가 빠지면 남은 첫 대상이 1차가 된다. 하나도 안 남으면 별칭을 제거한다.
+x-aliases:
+  smart: [anthropic/claude-sonnet-5-5, openai/gpt-6.1-sol, gemini/gemini-3.8-flash]
+  fast:  [anthropic/claude-haiku-5-5, gemini/gemini-3.5-flash-lite, openai/gpt-6-luna]
+  # private: 요청·응답이 제3자 클라우드로 나가지 않는다는 보장.
+  # - 대상은 model_info.private: true 인 배포만 둔다. 클라우드 폴백을 두지 않는다.
+  # - 대상이 비활성이면 별칭이 제거되어 호출이 실패한다(fail closed).
+  # - callbacks/audio.py가 private 배포 호출에 no-log를 강제해 외부 로그 콜백을 끈다.
+  private: [ollama/llama3.1]
+  stt:   [whisper/large-v3]
+
+# 배포 목록. model_name 은 "provider/model" 직접 지정용 이름을 겸한다.
+model_list:
+  # --- anthropic ---
+  - model_name: anthropic/claude-fable-5-1
+    litellm_params: {model: anthropic/claude-fable-5-1, api_key: os.environ/ANTHROPIC_API_KEY}
+    model_info: {provider: anthropic}
+  - model_name: anthropic/claude-opus-5-5
+    litellm_params: {model: anthropic/claude-opus-5-5, api_key: os.environ/ANTHROPIC_API_KEY}
+    model_info: {provider: anthropic}
+  - model_name: anthropic/claude-sonnet-5-5
+    litellm_params: {model: anthropic/claude-sonnet-5-5, api_key: os.environ/ANTHROPIC_API_KEY}
+    model_info: {provider: anthropic}
+  - model_name: anthropic/claude-haiku-5-5
+    litellm_params: {model: anthropic/claude-haiku-5-5, api_key: os.environ/ANTHROPIC_API_KEY}
+    model_info: {provider: anthropic}
+
+  # --- openai ---
+  - model_name: openai/gpt-6.1-sol
+    litellm_params: {model: openai/gpt-6.1-sol, api_key: os.environ/OPENAI_API_KEY}
+    model_info: {provider: openai}
+  - model_name: openai/gpt-6-luna
+    litellm_params: {model: openai/gpt-6-luna, api_key: os.environ/OPENAI_API_KEY}
+    model_info: {provider: openai}
+
+  # --- gemini ---
+  - model_name: gemini/gemini-3.8-flash
+    litellm_params: {model: gemini/gemini-3.8-flash, api_key: os.environ/GEMINI_API_KEY}
+    model_info: {provider: gemini}
+  - model_name: gemini/gemini-3.5-flash-lite
+    litellm_params: {model: gemini/gemini-3.5-flash-lite, api_key: os.environ/GEMINI_API_KEY}
+    model_info: {provider: gemini}
+
+  # --- nvidia (OpenAI 호환 엔드포인트) ---
+  - model_name: nvidia/meta/llama-3.1-70b-instruct
+    litellm_params:
+      model: openai/meta/llama-3.1-70b-instruct
+      api_base: https://integrate.api.nvidia.com/v1
+      api_key: os.environ/NVIDIA_API_KEY
+    model_info: {provider: nvidia}
+
+  # --- local: Ollama :11434 (호스트 네이티브, 이 저장소 범위 밖) ---
+  - model_name: ollama/llama3.1
+    litellm_params: {model: ollama_chat/llama3.1, api_base: os.environ/OLLAMA_API_BASE}
+    model_info: {provider: local, private: true}
+
+  # --- whisper: services/whisper :9811 ---
+  # 오디오는 배포 단위 rpm만 적용한다(tpm 없음). rpm 값은 configure.py가 STT_RPM으로 덮어쓴다.
+  - model_name: whisper/large-v3
+    litellm_params:
+      model: openai/whisper-large-v3
+      api_base: os.environ/WHISPER_API_BASE
+      api_key: none
+      rpm: 30
+    model_info: {provider: whisper, mode: audio_transcription}
+
+router_settings:
+  routing_strategy: simple-shuffle
+  timeout: 120                 # 기존 request_timeout_s
+  num_retries: 2
+  retry_policy:
+    RateLimitErrorRetries: 2
+    TimeoutErrorRetries: 2
+    InternalServerErrorRetries: 2
+    BadRequestErrorRetries: 0
+    AuthenticationErrorRetries: 0
+    ContentPolicyViolationErrorRetries: 0
+  # 배포 rpm 카운터를 Redis로 공유한다.
+  redis_host: os.environ/REDIS_HOST
+  redis_port: os.environ/REDIS_PORT
+  fallbacks: []                # configure.py가 x-aliases에서 생성
+
+litellm_settings:
+  drop_params: true
+  callbacks: [callbacks.audio.audio_hooks]
+  cache: true
+  cache_params:
+    type: redis
+    host: os.environ/REDIS_HOST
+    port: os.environ/REDIS_PORT
+    ttl: 3600
+    # 오디오(atranscription)는 캐시하지 않는다. 텍스트 호출 유형만 나열한다.
+    supported_call_types: [acompletion, completion, atext_completion, text_completion, aembedding, embedding, anthropic_messages]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  store_model_in_db: false
+  disable_spend_logs: false

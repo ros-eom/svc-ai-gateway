@@ -1,0 +1,5 @@
+# 게이트웨이 (LiteLLM proxy). prisma 클라이언트는 deps 단계에서 `prisma generate`로 만든다.
+litellm[proxy]==1.83.9
+prisma==0.15.0   # 스파이크에서 검증한 버전
+httpx==0.28.1
+PyYAML==6.0.3

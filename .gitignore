@@ -1,0 +1,28 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# 비밀값 / 생성물
+.env
+.env.*
+!.env.example
+services/gateway/config.yaml
+.run/
+.verify/
+
+# 로컬 전용 문서 (공개 저장소에 올리지 않는다)
+docs/
+.privacy-denylist
+
+# 각 사용자의 Mac에서 생성하는 합성 음성 (재배포하지 않는다)
+tests/fixtures/*.wav
+
+# OS / 에디터
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
