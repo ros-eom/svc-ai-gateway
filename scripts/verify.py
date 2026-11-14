@@ -70,9 +70,14 @@ def chat_aliases() -> list[str]:
     aliases = []
     for m in config()["model_list"]:
         info = m.get("model_info", {})
-        if "alias_of" in info and info.get("mode") != "audio_transcription":
+        if "alias_of" in info and info.get("mode") not in ("audio_transcription", "embedding"):
             aliases.append(m["model_name"])
     return aliases
+
+
+def embedding_aliases() -> list[str]:
+    return [m["model_name"] for m in config()["model_list"]
+            if "alias_of" in m.get("model_info", {}) and m["model_info"].get("mode") == "embedding"]
 
 
 def psql(sql: str) -> str:
@@ -182,7 +187,7 @@ def t_auth():
 
 def t_models():
     ids = {m["id"] for m in client.get(f"{GW}/v1/models", headers=MASTER).json()["data"]}
-    expected = set(chat_aliases()) | ({"stt"} if WHISPER_ON else set())
+    expected = set(chat_aliases()) | set(embedding_aliases()) | ({"stt"} if WHISPER_ON else set())
     missing = expected - ids
     assert not missing, f"/v1/models에 없음: {sorted(missing)}"
     return f"별칭 {sorted(expected)}"
@@ -294,6 +299,21 @@ def t_fallback():
     return f"{alias} 1차 강제 실패 → {r.json().get('model')} (폴백 후보 {targets})"
 
 
+def t_embedding():
+    """임베딩 별칭은 private 배포만 가리키고 벡터를 돌려줘야 한다."""
+    aliases = embedding_aliases()
+    if not aliases:
+        raise Skip("임베딩 별칭 없음 (Ollama 비활성 또는 모델 미설치)")
+    done = []
+    for a in aliases:
+        info = next(m["model_info"] for m in config()["model_list"] if m["model_name"] == a)
+        assert info.get("private") is True, f"{a}: 대상 배포에 model_info.private: true 가 없음"
+        r = client.post(f"{GW}/v1/embeddings", headers=MASTER, json={"model": a, "input": ["ok"]})
+        assert r.status_code == 200, f"{a}: HTTP {r.status_code} {r.text[:200]}"
+        done.append(f"{a}→{info['alias_of']} {len(r.json()['data'][0]['embedding'])}차원")
+    return ", ".join(done)
+
+
 def t_client_policy():
     """클라이언트 가상 키는 공개 엔드포인트와 별칭만 쓸 수 있어야 한다 (provider 패스스루·직접 모델명·관리 경로 차단)."""
     keyfile = ROOT / ".run" / f"{ENV.get('CLIENT_KEY_NAME') or 'default-client'}.key"
@@ -302,6 +322,10 @@ def t_client_policy():
     h = {"Authorization": f"Bearer {keyfile.read_text().strip()}"}
     msg = {"max_tokens": 5, "messages": [{"role": "user", "content": "ok"}]}
     assert client.get(f"{GW}/v1/models", headers=h).status_code == 200, "/v1/models 가 막힘"
+    assert client.get(f"{GW}/v1/model/info", headers=h).status_code == 200, "/v1/model/info 가 막힘"
+    for a in embedding_aliases():
+        r = client.post(f"{GW}/v1/embeddings", headers=h, json={"model": a, "input": ["ok"]})
+        assert r.status_code == 200, f"/v1/embeddings({a}) 가 막힘: HTTP {r.status_code}"
     blocked = {
         "/anthropic/v1/messages (패스스루)": client.post(f"{GW}/anthropic/v1/messages", headers={**h, "anthropic-version": "2023-06-01"},
                                                      json={"model": "claude-haiku-5-5", **msg}).status_code,
@@ -311,7 +335,7 @@ def t_client_policy():
     }
     leaked = {k: v for k, v in blocked.items() if v < 400}
     assert not leaked, f"차단돼야 할 요청이 통과: {leaked}"
-    return "허용 /v1/models 200, 차단 " + ", ".join(f"{k} {v}" for k, v in blocked.items())
+    return "허용 /v1/models·/v1/model/info·/v1/embeddings 200, 차단 " + ", ".join(f"{k} {v}" for k, v in blocked.items())
 
 
 TESTS = [
@@ -319,7 +343,7 @@ TESTS = [
     (5, "모델 목록", t_models), (6, "채팅", t_chat), (7, "Anthropic 형식", t_anthropic), (8, "STT", t_stt),
     (9, "STT 캐시 제외", t_stt_cache), (10, "업로드 상한", t_upload_limit), (11, "사용량 기록", t_usage),
     (12, "rate limit", t_rate_limit), (13, "폴백", t_fallback),
-    (14, "클라이언트 키 제한", t_client_policy),
+    (14, "클라이언트 키 제한", t_client_policy), (15, "임베딩", t_embedding),
 ]
 
 

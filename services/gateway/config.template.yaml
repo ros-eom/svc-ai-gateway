@@ -25,6 +25,10 @@ x-aliases:
   # - 대상이 비활성이면 별칭이 제거되어 호출이 실패한다(fail closed).
   # - callbacks/audio.py가 private 배포 호출에 no-log를 강제해 외부 로그 콜백을 끈다.
   private: [ollama/llama3.1]
+  # embed: 임베딩용 로컬 별칭. private과 같은 보장이다(대상 배포에 model_info.private: true,
+  # 클라우드 폴백 없음, callbacks/audio.py가 no-log·캐시 우회를 강제).
+  # 대상: bge-m3(MIT, 1024차원, 다국어). 대상을 바꾸면 이 별칭으로 만든 벡터는 모두 다시 임베딩해야 한다.
+  embed: [ollama/bge-m3]
   stt:   [whisper/large-v3]
 
 # 배포 목록. model_name 은 "provider/model" 직접 지정용 이름을 겸한다.
@@ -71,6 +75,11 @@ model_list:
   - model_name: ollama/llama3.1
     litellm_params: {model: ollama_chat/llama3.1, api_base: os.environ/OLLAMA_API_BASE}
     model_info: {provider: local, private: true}
+
+  # bge-m3 임베딩(1024차원). mode: embedding — 채팅 검사(verify 6번)에서 빠진다.
+  - model_name: ollama/bge-m3
+    litellm_params: {model: ollama/bge-m3, api_base: os.environ/OLLAMA_API_BASE}
+    model_info: {provider: local, private: true, mode: embedding}
 
   # --- whisper: services/whisper :9811 ---
   # 오디오는 배포 단위 rpm만 적용한다(tpm 없음). rpm 값은 configure.py가 STT_RPM으로 덮어쓴다.

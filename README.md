@@ -93,7 +93,9 @@ make clean                   venv, 생성물, Docker 볼륨 삭제 (.env 유지)
 | `POST /v1/chat/completions` | OpenAI | 채팅 |
 | `POST /v1/messages` (`/count_tokens` 포함) | Anthropic | 채팅 (Anthropic SDK, Claude Code) |
 | `POST /v1/audio/transcriptions` | OpenAI | 음성 인식 (`model=stt`) |
+| `POST /v1/embeddings` | OpenAI | 임베딩 (`model=embed`) |
 | `GET /v1/models` | OpenAI | 쓸 수 있는 별칭 목록 |
+| `GET /v1/model/info` | LiteLLM | 키가 쓸 수 있는 별칭의 대상 모델과 `private` 여부. 클라이언트가 로컬 전용 보장을 호출 전에 확인할 때 쓴다 |
 | `GET /health/liveliness` | - | 헬스 (인증 없음) |
 
 - provider 패스스루(`/anthropic/*`, `/gemini/*` 등), `/v1/responses`, files·batches 같은 부가 기능, 관리 경로, `anthropic/...` 같은 직접 모델명은 클라이언트 키로 호출할 수 없다(401/403). 별칭 정책과 `private` 보장을 우회하지 못하게 하기 위해서다.
@@ -103,8 +105,8 @@ make clean                   venv, 생성물, Docker 볼륨 삭제 (.env 유지)
 # 가상 키 발급 (새 서비스용. 같은 제한을 붙인다)
 curl -s localhost:$GATEWAY_PORT/key/generate -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
   -H 'Content-Type: application/json' -d '{"key_alias":"my-service","rpm_limit":60,"tpm_limit":100000,
-  "allowed_routes":["/v1/chat/completions","/chat/completions","/v1/messages","/v1/audio/transcriptions","/audio/transcriptions","/v1/models","/models"],
-  "models":["smart","fast","private","stt"]}'
+  "allowed_routes":["/v1/chat/completions","/chat/completions","/v1/messages","/v1/audio/transcriptions","/audio/transcriptions","/v1/embeddings","/embeddings","/v1/models","/models","/v1/model/info","/model/info"],
+  "models":["smart","fast","private","embed","stt"]}'
 
 # 채팅 (OpenAI 형식)
 curl -s localhost:$GATEWAY_PORT/v1/chat/completions -H "Authorization: Bearer $KEY" \
@@ -126,6 +128,7 @@ curl -s localhost:$GATEWAY_PORT/v1/audio/transcriptions -H "Authorization: Beare
 | `smart` | 일반 작업 기본값 | 다른 provider로 |
 | `fast` | 짧고 싼 호출 | 다른 provider로 |
 | `private` | 민감 데이터. 요청·응답이 제3자 클라우드로 나가지 않는다 (현재 Ollama) | 없음. 대상이 꺼져 있으면 실패한다(fail closed: 외부로 우회하지 않음) |
+| `embed` | 민감 데이터의 임베딩. `private`과 같은 보장 (현재 Ollama bge-m3, 1024차원) | 없음. 대상이 꺼져 있으면 실패한다 |
 | `stt` | 음성 인식 (이 저장소의 Whisper 서버) | 없음 |
 
 - 별칭별 실제 모델과 폴백 순서는 `services/gateway/config.template.yaml`의 `x-aliases`가 원본이다. 지금 켜진 구성은 `make setup` 출력이나 `GET /v1/models`로 확인한다. 생성물 `config.yaml`은 직접 고치지 않는다.
@@ -171,6 +174,7 @@ tests/fixtures/     verify용 기대 문장 (음성은 verify가 처음 실행�
 - 클라우드 폴백이 없다. 대상이 꺼져 있으면 호출이 실패한다(fail closed).
 - 이 별칭(또는 `ollama/llama3.1` 직접 지정) 호출은 게이트웨이가 `no-log`를 강제해, 외부 로그 콜백이 추가되더라도 내용이 전송되지 않는다. 사용량 기록은 이 Mac의 Postgres에만 남는다.
 - Ollama는 이 저장소가 설치하거나 기동하지 않는다. `.env`의 provider 이름은 `local`(Ollama)이고 별칭 이름은 `private`이다.
+- 임베딩 별칭 `embed`도 같은 보장을 따른다(대상 `ollama/bge-m3`, `model_info.private: true`). 쓰려면 `ollama pull bge-m3`(약 1.2GB, MIT) 후 `make setup && make restart`. 대상 모델을 바꾸면 이 별칭으로 만든 벡터는 모두 다시 임베딩해야 한다.
 
 - `make setup`에서 `local`(Ollama provider)을 골랐는데 Ollama(`OLLAMA_API_BASE`, 기본 `http://127.0.0.1:11434`)가 응답하지 않으면 경고를 출력하고 `private` 별칭을 config에서 뺀다. 이때 `private`으로 호출하면 모델이 없다는 오류가 난다.
 - 켜는 방법: Ollama를 호스트에 네이티브로 설치한다(Mac Docker에서는 Metal을 못 써서 느리다).

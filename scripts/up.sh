@@ -48,7 +48,7 @@ case "$CLIENT" in
 esac
 KEYFILE="$RUN_DIR/${CLIENT}.key"
 # 클라이언트 키 정책: 엔드포인트는 프로토콜만, 라우팅은 별칭만 (provider 패스스루·관리·부가 기능 경로와 직접 모델명 차단)
-ALLOWED_ROUTES='["/v1/chat/completions","/chat/completions","/v1/messages","/v1/audio/transcriptions","/audio/transcriptions","/v1/models","/models"]'
+ALLOWED_ROUTES='["/v1/chat/completions","/chat/completions","/v1/messages","/v1/audio/transcriptions","/audio/transcriptions","/v1/embeddings","/embeddings","/v1/models","/models","/v1/model/info","/model/info"]'
 ALIASES=$("$GW/.venv/bin/python" -c 'import json,sys,yaml;c=yaml.safe_load(open(sys.argv[1]));print(json.dumps([m["model_name"] for m in c["model_list"] if m.get("model_info",{}).get("alias_of")]))' "$GW/config.yaml")
 if [ ! -s "$KEYFILE" ]; then
   step "${CLIENT}용 가상 키 발급"
