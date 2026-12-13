@@ -25,7 +25,8 @@ x-aliases:
   # - 대상이 비활성이면 별칭이 제거되어 호출이 실패한다(fail closed).
   # - callbacks/audio.py가 private 배포 호출에 no-log와 cache no-cache·no-store를 강제한다
   #   (외부 로그 콜백을 끄고, 응답을 Redis 캐시에서 읽지도 쓰지도 않는다).
-  private: [ollama/llama3.1]
+  # 대상: qwen3 14B(Apache 2.0). 한국어 회의록 비교에서 llama3.1 8B보다 정확했다.
+  private: [ollama/qwen3-14b]
   # embed: 임베딩용 로컬 별칭. private과 같은 보장이다(대상 배포에 model_info.private: true,
   # 클라우드 폴백 없음, callbacks/audio.py가 no-log·캐시 우회를 강제).
   # 대상: bge-m3(MIT, 1024차원, 다국어). 대상을 바꾸면 이 별칭으로 만든 벡터는 모두 다시 임베딩해야 한다.
@@ -73,8 +74,14 @@ model_list:
     model_info: {provider: nvidia}
 
   # --- local: Ollama :11434 (호스트 네이티브, 이 저장소 범위 밖) ---
+  # num_ctx: Ollama 기본 컨텍스트는 짧아 긴 입력 앞부분이 잘린다. 늘리면 Ollama 메모리 사용도 는다.
   - model_name: ollama/llama3.1
-    litellm_params: {model: ollama_chat/llama3.1, api_base: os.environ/OLLAMA_API_BASE}
+    litellm_params: {model: ollama_chat/llama3.1, api_base: os.environ/OLLAMA_API_BASE, num_ctx: 16384}
+    model_info: {provider: local, private: true}
+  # qwen3 14B(Apache 2.0). think: false — 생각 출력을 끈다. timeout 300 — 14B는 긴 구간 정리에
+  # 100초를 넘기기도 해 기본 120초에 걸린다(클라이언트 timeout도 300초).
+  - model_name: ollama/qwen3-14b
+    litellm_params: {model: ollama_chat/qwen3:14b, api_base: os.environ/OLLAMA_API_BASE, num_ctx: 16384, think: false, timeout: 300}
     model_info: {provider: local, private: true}
 
   # bge-m3 임베딩(1024차원). mode: embedding — 채팅 검사(verify 6번)에서 빠진다.

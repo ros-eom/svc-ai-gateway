@@ -172,8 +172,9 @@ tests/fixtures/     verify용 기대 문장 (음성은 verify가 처음 실행�
 `private` 별칭은 요청·응답이 제3자 클라우드로 나가지 않는다는 보장이다. 지금 대상은 이 Mac의 Ollama뿐이다.
 
 - 클라우드 폴백이 없다. 대상이 꺼져 있으면 호출이 실패한다(fail closed).
-- 이 별칭(또는 `ollama/llama3.1` 직접 지정) 호출은 게이트웨이가 `no-log`를 강제해, 외부 로그 콜백이 추가되더라도 내용이 전송되지 않는다. 사용량 기록은 이 Mac의 Postgres에만 남는다.
+- 이 별칭(또는 `ollama/qwen3-14b` 직접 지정) 호출은 게이트웨이가 `no-log`를 강제해, 외부 로그 콜백이 추가되더라도 내용이 전송되지 않는다. 사용량 기록은 이 Mac의 Postgres에만 남는다.
 - 응답 캐시도 쓰지 않는다. 게이트웨이가 `cache: {no-cache, no-store}`를 강제해 응답 내용이 Redis에 저장되지 않는다.
+- 컨텍스트는 `num_ctx: 16384`로 늘려 두었다(Ollama 기본값으로는 긴 입력 앞부분이 잘린다). 메모리가 부족하면 `config.template.yaml`에서 줄인다.
 - Ollama는 이 저장소가 설치하거나 기동하지 않는다. `.env`의 provider 이름은 `local`(Ollama)이고 별칭 이름은 `private`이다.
 - 임베딩 별칭 `embed`도 같은 보장을 따른다(대상 `ollama/bge-m3`, `model_info.private: true`). 쓰려면 `ollama pull bge-m3`(약 1.2GB, MIT) 후 `make setup && make restart`. 대상 모델을 바꾸면 이 별칭으로 만든 벡터는 모두 다시 임베딩해야 한다.
 
@@ -183,7 +184,7 @@ tests/fixtures/     verify용 기대 문장 (음성은 verify가 처음 실행�
 ```bash
 brew install ollama          # 또는 https://ollama.com 에서 앱 설치
 ollama serve                 # 앱으로 설치했다면 앱 실행으로 대신한다
-ollama pull llama3.1         # 템플릿의 private 대상 모델 (약 4.7GB)
+ollama pull qwen3:14b        # 템플릿의 private 대상 모델 (약 9.3GB, Apache 2.0)
 make setup && make restart   # provider에 local을 넣으면 Ollama 응답을 확인하고 private 별칭을 켠다
 ```
 

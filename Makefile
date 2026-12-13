@@ -37,7 +37,7 @@ down: ## 모두 중지 (데이터 유지)
 
 restart: down up ## 재기동
 
-verify: ## 초기 테스트 (1~11)
+verify: ## 초기 테스트 (1~11, 14)
 	@test -x $(VERIFY_PY) || { echo "make deps 를 먼저 실행하세요"; exit 1; }
 	@$(VERIFY_PY) scripts/verify.py
 
