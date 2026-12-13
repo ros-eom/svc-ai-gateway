@@ -1,7 +1,8 @@
 """오디오 전사 요청용 LiteLLM 콜백.
 
 - 업로드 크기 제한: async_pre_call_hook에서 STT_MAX_UPLOAD_MB를 넘으면 413.
-- private 보장: model_info.private 배포를 부르는 요청에 no-log를 강제해 외부 로그 콜백을 끈다.
+- private 보장: model_info.private 배포를 부르는 요청에 no-log와 cache no-cache·no-store를 강제한다.
+  외부 로그 콜백을 끄고, 응답(민감 내용)을 Redis 응답 캐시에서 읽지도 쓰지도 않는다.
 - 오디오 길이(초) 기록: 기본 SpendLogs에는 남지 않으므로(스파이크 확인) 성공 로그 이벤트에서
   gateway_audio_usage 테이블에 기록한다. request_id는 LiteLLM_SpendLogs.request_id와 같아 조인할 수 있다.
 
@@ -81,7 +82,9 @@ class AudioHooks(CustomLogger):
             # private 보장: 외부 로그 콜백을 끈다. 클라이언트가 값을 바꿔도 덮어쓴다.
             # LiteLLM 내부 비용·사용량 기록(_PROXY_ 콜백)은 no-log와 무관하게 계속 돈다.
             data["no-log"] = True
-            log.info("private model %s: external log callbacks disabled (no-log)", data.get("model"))
+            cache_ctl = data.get("cache") if isinstance(data.get("cache"), dict) else {}
+            data["cache"] = {**cache_ctl, "no-cache": True, "no-store": True}
+            log.info("private model %s: no-log, cache bypassed", data.get("model"))
         if call_type in AUDIO_CALL_TYPES:
             size = _upload_size(data.get("file"))
             if size is not None and size > MAX_UPLOAD_BYTES:

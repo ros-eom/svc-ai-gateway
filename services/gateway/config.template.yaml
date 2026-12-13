@@ -23,7 +23,8 @@ x-aliases:
   # private: 요청·응답이 제3자 클라우드로 나가지 않는다는 보장.
   # - 대상은 model_info.private: true 인 배포만 둔다. 클라우드 폴백을 두지 않는다.
   # - 대상이 비활성이면 별칭이 제거되어 호출이 실패한다(fail closed).
-  # - callbacks/audio.py가 private 배포 호출에 no-log를 강제해 외부 로그 콜백을 끈다.
+  # - callbacks/audio.py가 private 배포 호출에 no-log와 cache no-cache·no-store를 강제한다
+  #   (외부 로그 콜백을 끄고, 응답을 Redis 캐시에서 읽지도 쓰지도 않는다).
   private: [ollama/llama3.1]
   # embed: 임베딩용 로컬 별칭. private과 같은 보장이다(대상 배포에 model_info.private: true,
   # 클라우드 폴백 없음, callbacks/audio.py가 no-log·캐시 우회를 강제).
